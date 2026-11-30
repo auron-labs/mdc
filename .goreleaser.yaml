@@ -51,9 +51,15 @@ homebrew_casks:
       name: homebrew-tap
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    skip_upload: auto
     homepage: "https://github.com/aaronflorey/mdc"
     description: "Run docker compose across multiple projects"
     license: MIT
+
+release:
+  draft: true
+  use_existing_draft: true
+  mode: keep-existing
 
 changelog:
   sort: asc
