@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/auron-labs/mdc/compare/v1.0.0...v1.0.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* release-please ([c473f4f](https://github.com/auron-labs/mdc/commit/c473f4f060e39dbe4aeb891be36075c6b7df8010))
+
 ## [1.0.0](https://github.com/auron-labs/mdc/compare/v0.3.1...v1.0.0) (2026-11-23)
 
 
