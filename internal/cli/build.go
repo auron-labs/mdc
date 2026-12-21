@@ -21,55 +21,6 @@ import (
 
 func init() { Register(newBuildCommand) }
 
-// maxBuildLogBytes bounds how much of a build's output is kept for errors.
-const maxBuildLogBytes = 8 << 10
-
-// maxBuildLogLines is how much of a failed build's output the error includes.
-const maxBuildLogLines = 15
-
-// buildLog keeps the end of a build's plain-text output. BuildKit's own
-// rendering would tear the live view, so it is captured here and only shown
-// when the build fails.
-type buildLog struct {
-	mu  sync.Mutex
-	buf []byte
-}
-
-func (l *buildLog) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.buf = append(l.buf, p...)
-	if extra := len(l.buf) - maxBuildLogBytes; extra > 0 {
-		l.buf = l.buf[extra:]
-	}
-	return len(p), nil
-}
-
-// failure adds the captured output to err when the build reported an error.
-func (l *buildLog) failure(err error) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !bytes.Contains(l.buf, []byte("ERROR")) {
-		return err
-	}
-	lines := strings.Split(strings.TrimSpace(string(l.buf)), "\n")
-	return fmt.Errorf("%w\n%s", err, strings.Join(lines[max(len(lines)-maxBuildLogLines, 0):], "\n"))
-}
-
-// captureBuildLog routes the build output into the error returned by run.
-func captureBuildLog(build *api.BuildOptions, run func() error) error {
-	if build == nil {
-		return run()
-	}
-	log := &buildLog{}
-	build.Progress = "plain"
-	build.Out = log
-	if err := run(); err != nil {
-		return log.failure(err)
-	}
-	return nil
-}
-
 type buildOptions struct {
 	quiet      bool
 	pull       bool
@@ -192,7 +143,7 @@ func (o buildOptions) run(ctx context.Context, r projectRun, printed *printedCon
 	if o.print {
 		return o.printConfig(ctx, r, build, printed)
 	}
-	return captureBuildLog(&build, func() error {
+	return captureBuildLog(&build, r.Events, func() error {
 		return r.Compose.Build(ctx, r.Project, build)
 	})
 }

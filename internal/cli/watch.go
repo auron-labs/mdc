@@ -92,7 +92,7 @@ func (o watchOptions) up(ctx context.Context, r projectRun, project *types.Proje
 	}
 	// Build output would tear the live view; it is only shown on failure.
 	upBuild := build
-	return captureBuildLog(&upBuild, func() error {
+	return captureBuildLog(&upBuild, r.Events, func() error {
 		return r.Compose.Up(ctx, project, api.UpOptions{
 			Create: api.CreateOptions{
 				Build:                &upBuild,

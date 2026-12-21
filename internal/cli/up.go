@@ -165,7 +165,7 @@ func (o upOptions) run(ctx context.Context, app *App, r projectRun, session *log
 		WaitTimeout: waitTimeout(o.waitTimeout),
 		Services:    r.Services,
 	}
-	return captureBuildLog(create.Build, func() error {
+	return captureBuildLog(create.Build, r.Events, func() error {
 		switch {
 		case o.noStart:
 			return r.Compose.Create(ctx, project, create)
