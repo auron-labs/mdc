@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/auron-labs/mdc/compare/v1.0.1...v1.1.0) (2026-12-25)
+
+
+### Features
+
+* show build steps and output in the live view ([0c476a9](https://github.com/auron-labs/mdc/commit/0c476a9b2c12b24cb960e4ec2bd6bf699b73f141))
+* show build steps and their output in the live view ([2f2b333](https://github.com/auron-labs/mdc/commit/2f2b333ad724e093d2d540f8cca835c8d062978c))
+
 ## [1.0.1](https://github.com/auron-labs/mdc/compare/v1.0.0...v1.0.1) (2026-12-01)
 
 
