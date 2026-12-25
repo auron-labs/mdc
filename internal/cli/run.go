@@ -29,6 +29,8 @@ type projectRun struct {
 	// whole project.
 	Services []string
 	Compose  api.Compose
+	// Events reports progress to the project's view, as Compose does.
+	Events api.EventProcessor
 	// Backend loads the project again with other settings.
 	Backend *backend.Backend
 	// NewService returns another compose service for this project that has the
@@ -164,7 +166,7 @@ func (p *plan) runProject(ctx context.Context, t discover.Target, events api.Eve
 	if err != nil {
 		return err
 	}
-	return fn(ctx, projectRun{Target: t, Project: pp.project, Services: pp.services, Compose: svc, Backend: p.backend, NewService: newService})
+	return fn(ctx, projectRun{Target: t, Project: pp.project, Services: pp.services, Compose: svc, Events: events, Backend: p.backend, NewService: newService})
 }
 
 func (p *plan) index(t discover.Target) int {

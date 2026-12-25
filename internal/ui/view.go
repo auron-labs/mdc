@@ -48,8 +48,21 @@ func (m *model) section(p *projectState) section {
 	}
 	s := section{header: header, running: true}
 	for _, r := range p.rows() {
-		s.rows = append(s.rows, m.rowLine(r))
+		line := m.rowLine(r)
+		var below string
+		// Details are what a working row is doing right now, so they get their
+		// own line rather than being cut off.
+		if r.Status == api.Working && r.Details != "" && lipgloss.Width(line) > m.width {
+			below = strings.Repeat("  ", r.Indent+3) + Dim.Render(r.Details)
+			r.Details = ""
+			line = m.rowLine(r)
+		}
+		s.rows = append(s.rows, line)
 		s.priority = append(s.priority, r.active())
+		if below != "" {
+			s.rows = append(s.rows, below)
+			s.priority = append(s.priority, true)
+		}
 	}
 	return s
 }

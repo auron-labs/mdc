@@ -26,7 +26,7 @@ func newCreateCommand(app *App) *cobra.Command {
 					return err
 				}
 				create := opts.apiOptions(r.Project, r.Services, opts.buildOptions(r.Services, false))
-				return captureBuildLog(create.Build, func() error {
+				return captureBuildLog(create.Build, r.Events, func() error {
 					return r.Compose.Create(ctx, r.Project, create)
 				})
 			})
