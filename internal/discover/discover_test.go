@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func TestTargetsFindsDepthOneComposeFiles(t *testing.T) {
 	mustWriteFile(t, filepath.Join(root, "api", "nested", "compose.yaml"))
 	mustWriteFile(t, filepath.Join(root, ".git", "compose.yaml"))
 
-	res, err := Targets(root, 1)
+	res, err := Targets(root, 1, nil)
 	if err != nil {
 		t.Fatalf("Targets: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestTargetsUsesCanonicalComposeFile(t *testing.T) {
 	mustWriteFile(t, filepath.Join(root, "compose.yml"))
 	mustWriteFile(t, filepath.Join(root, "docker-compose.yml"))
 
-	res, err := Targets(root, 0)
+	res, err := Targets(root, 0, nil)
 	if err != nil {
 		t.Fatalf("Targets: %v", err)
 	}
@@ -64,7 +65,7 @@ func TestTargetsUsesCanonicalComposeFile(t *testing.T) {
 }
 
 func TestTargetsRejectsNegativeDepth(t *testing.T) {
-	if _, err := Targets(t.TempDir(), -1); err == nil {
+	if _, err := Targets(t.TempDir(), -1, nil); err == nil {
 		t.Fatal("expected error for negative depth")
 	}
 }
@@ -97,7 +98,7 @@ func TestTargetsDisambiguatesDuplicateProjectNames(t *testing.T) {
 	mustWriteFile(t, filepath.Join(root, "services", "app", "compose.yaml"))
 	mustWriteFile(t, filepath.Join(root, "examples", "app", "compose.yaml"))
 
-	res, err := Targets(root, 2)
+	res, err := Targets(root, 2, nil)
 	if err != nil {
 		t.Fatalf("Targets: %v", err)
 	}
@@ -130,7 +131,7 @@ func TestTargetsSkipsUnreadableSubdirectories(t *testing.T) {
 
 	// Depth 1 hits the stat path, depth 2 the ReadDir path.
 	for _, depth := range []int{1, 2} {
-		res, err := Targets(root, depth)
+		res, err := Targets(root, depth, nil)
 		if err != nil {
 			t.Fatalf("depth %d: unreadable subdir should be skipped: %v", depth, err)
 		}
@@ -142,5 +143,53 @@ func TestTargetsSkipsUnreadableSubdirectories(t *testing.T) {
 		if len(res.Warnings) == 0 {
 			t.Fatalf("depth %d: expected a warning for the skipped directory", depth)
 		}
+	}
+}
+
+func TestTargetsUsesConfiguredProjectNames(t *testing.T) {
+	t.Setenv("COMPOSE_PROJECT_NAME", "shell")
+	t.Setenv("STAGE", "prod")
+
+	root := t.TempDir()
+	write := func(path, content string) {
+		path = filepath.Join(root, path)
+		mustWriteFile(t, path)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	write("a/compose.yaml", "name: web-${STAGE}\n")
+	write("b/compose.yaml", "name: ignored\n")
+	write("b/.env", "COMPOSE_PROJECT_NAME=from-env-file\n")
+	write("c/compose.yaml", "name: ${NAME}\n")
+	write("c/.env", "NAME=interpolated\n")
+	// Matching configured names are the same compose project.
+	write("d/compose.yaml", "name: shared\n")
+	write("e/compose.yaml", "name: shared\n")
+	// A directory name taken by a configured one is made unique.
+	write("f/compose.yaml", "name: g\n")
+	write("g/compose.yaml", "services: {}\n")
+
+	res, err := Targets(root, 1, nil)
+	if err != nil {
+		t.Fatalf("Targets: %v", err)
+	}
+	var names []string
+	for _, tg := range res.Targets {
+		names = append(names, tg.ProjectName)
+	}
+	want := []string{"web-prod", "from-env-file", "interpolated", "shared", "shared", "g", uniqueProjectName(filepath.Join(root, "g"))}
+	if !slices.Equal(names, want) {
+		t.Fatalf("project names = %v, want %v", names, want)
+	}
+
+	envFile := filepath.Join(root, "custom.env")
+	write("custom.env", "COMPOSE_PROJECT_NAME=custom\n")
+	res, err = Targets(filepath.Join(root, "a"), 0, []string{envFile})
+	if err != nil {
+		t.Fatalf("Targets: %v", err)
+	}
+	if got := res.Targets[0].ProjectName; got != "custom" {
+		t.Fatalf("project name with env file = %q", got)
 	}
 }

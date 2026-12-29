@@ -87,7 +87,7 @@ func (a *App) Discover() (discover.Result, error) {
 	if err != nil {
 		return discover.Result{}, err
 	}
-	res, err := discover.Targets(root, a.Depth())
+	res, err := discover.Targets(root, a.Depth(), a.BackendOptions().EnvFiles)
 	if err != nil {
 		return discover.Result{}, err
 	}

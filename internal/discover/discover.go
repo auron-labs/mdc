@@ -5,10 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/compose-spec/compose-go/v2/cli"
+	"github.com/compose-spec/compose-go/v2/consts"
+	"github.com/compose-spec/compose-go/v2/dotenv"
+	"github.com/compose-spec/compose-go/v2/loader"
+	"github.com/compose-spec/compose-go/v2/template"
+	"go.yaml.in/yaml/v4"
 )
 
 var composeFilenames = []string{
@@ -39,8 +47,9 @@ type Result struct {
 
 // Targets scans root and its subdirectories down to maxDepth for compose files.
 // Hidden directories are ignored and each directory contributes at most one
-// compose file, chosen by filename precedence.
-func Targets(root string, maxDepth int) (Result, error) {
+// compose file, chosen by filename precedence. envFiles replace each project's
+// default .env file when resolving its name.
+func Targets(root string, maxDepth int, envFiles []string) (Result, error) {
 	var result Result
 
 	dirs, err := collectDirectories(root, maxDepth, &result.Warnings)
@@ -49,6 +58,8 @@ func Targets(root string, maxDepth int) (Result, error) {
 	}
 
 	projectNameCounts := make(map[string]int)
+	// Targets named after their directory, which may be renamed to stay unique.
+	var unnamed []int
 	for _, dir := range dirs {
 		file, ok, err := canonicalComposeFile(dir, &result.Warnings)
 		if err != nil {
@@ -68,13 +79,17 @@ func Targets(root string, maxDepth int) (Result, error) {
 			label = filepath.ToSlash(rel)
 		}
 
-		projectName := defaultProjectName(dir)
+		projectName := configuredProjectName(dir, file, envFiles)
+		if projectName == "" {
+			projectName = defaultProjectName(dir)
+			unnamed = append(unnamed, len(result.Targets))
+		}
 		projectNameCounts[projectName]++
 
 		result.Targets = append(result.Targets, Target{Dir: dir, File: file, Label: label, ProjectName: projectName})
 	}
 
-	for i := range result.Targets {
+	for _, i := range unnamed {
 		if projectNameCounts[result.Targets[i].ProjectName] > 1 {
 			result.Targets[i].ProjectName = uniqueProjectName(result.Targets[i].Dir)
 		}
@@ -151,6 +166,58 @@ func canonicalComposeFile(dir string, warnings *[]string) (string, bool, error) 
 	return "", false, nil
 }
 
+// configuredProjectName returns the name set by COMPOSE_PROJECT_NAME in the
+// project's env files or by the compose file's top-level name, or "" when
+// neither sets one. The shell's COMPOSE_PROJECT_NAME is ignored because it
+// would merge every project into one. Errors also yield "": loading the project
+// reads the same inputs and reports them.
+func configuredProjectName(dir, file string, envFiles []string) string {
+	options, err := cli.NewProjectOptions([]string{file},
+		cli.WithWorkingDirectory(dir),
+		cli.WithOsEnv,
+		cli.WithEnvFiles(envFiles...),
+	)
+	if err != nil {
+		return ""
+	}
+	fileEnv, err := dotenv.GetEnvFromFile(options.Environment, options.EnvFiles)
+	if err != nil {
+		return ""
+	}
+	if name := fileEnv[consts.ComposeProjectName]; name != "" {
+		return name
+	}
+	options.Environment.Merge(fileEnv)
+
+	content, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = content.Close() }()
+
+	// As in compose, the last document that sets a name wins.
+	var model struct {
+		Name string `yaml:"name"`
+	}
+	decoder := yaml.NewDecoder(content)
+	for {
+		if err := decoder.Decode(&model); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return ""
+		}
+	}
+
+	name, err := template.Substitute(model.Name, func(key string) (string, bool) {
+		value, ok := options.Environment[key]
+		return value, ok
+	})
+	if err != nil {
+		return ""
+	}
+	return loader.NormalizeProjectName(name)
+}
+
 // defaultProjectName mirrors compose's default: the sanitized directory name.
 func defaultProjectName(dir string) string {
 	base := sanitizeProjectComponent(filepath.Base(filepath.Clean(dir)))
@@ -161,7 +228,7 @@ func defaultProjectName(dir string) string {
 }
 
 // uniqueProjectName derives a stable name from the absolute directory, used
-// when several targets would otherwise share the same default name.
+// when a target's default name is taken by another target.
 func uniqueProjectName(dir string) string {
 	cleanedDir := filepath.Clean(dir)
 	if absoluteDir, err := filepath.Abs(cleanedDir); err == nil {

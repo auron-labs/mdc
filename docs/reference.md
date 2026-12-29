@@ -11,7 +11,8 @@
   2. `compose.yml`
   3. `docker-compose.yaml`
   4. `docker-compose.yml`
-- The project name is the directory name, cleaned up the way Compose does it. If two directories end up with the same name, `mdc` makes them unique, and the names stay the same between runs.
+- The project name is `COMPOSE_PROJECT_NAME` from the project's `.env` file (or `--env-file`), else the compose file's top-level `name`, else the directory name, cleaned up the way Compose does it. A `COMPOSE_PROJECT_NAME` set in your shell is ignored, because it would merge every project into one.
+- If a directory name clashes with another project's name, `mdc` makes it unique, and it stays the same between runs. Projects that set the same name are one Compose project, as with `docker compose`.
 - `mdc` exits with an error if it finds no compose files.
 
 ## Global flags
