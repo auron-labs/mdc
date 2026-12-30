@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/auron-labs/mdc/compare/v1.1.0...v1.1.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* respect the project name set by a compose project ([427cf6f](https://github.com/auron-labs/mdc/commit/427cf6fd8f7649da81dc47f61115e85ede21768e))
+
 ## [1.1.0](https://github.com/auron-labs/mdc/compare/v1.0.1...v1.1.0) (2026-12-25)
 
 
